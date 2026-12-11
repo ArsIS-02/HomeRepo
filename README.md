@@ -112,6 +112,17 @@ homerepo playbook list | import F.yml  плейбуки панели
 homerepo inventory --ini               хосты HomeRepo как инвентарь Ansible (или homerepo-inventory для ansible -i)
 ```
 
+## Готовые плейбуки «ЛАБ»
+
+В [playbooks/lab/](playbooks/lab/) — четыре проверенных плейбука для ежедневной работы с лабораторией (РЕД ОС 8, x86_64 и aarch64):
+
+- **Сводка по хостам** (`lab-facts.yml`) — ОС, ядро, память, аптайм, количество доступных обновлений и заполнение дисков одним запуском.
+- **Обновления безопасности** (`lab-security-updates.yml`) — считает, сколько security-обновлений ждёт на каждом хосте (read-only).
+- **Контроль дисков** (`lab-disk-usage.yml`) — находит разделы с заполнением ≥ 75 % (read-only).
+- **Таймзона** (`lab-timezone.yml`) — гарантирует Asia/Yekaterinburg и включённый NTP.
+
+Вызовы `dnf` обёрнуты в `timeout 120`, чтобы зависший репозиторий не вешал запуск. Импорт: `homerepo playbook import playbooks/lab/*.yml`.
+
 ## Требования
 
 - **Сервер:** РЕД ОС 7.3/8, Rocky/Alma/RHEL 8–9 или Fedora; x86_64 или aarch64; Python 3.7+ с `python3-rpm`. Для плейбуков — Ansible 2.12+ (установщик поставит пакет `ansible`, если он есть в репозиториях).
