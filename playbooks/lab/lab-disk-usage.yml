@@ -1,0 +1,24 @@
+# Плейбук HomeRepo: ЛАБ - Контроль дисков
+# Read-only: разделы с заполнением выше порога (по умолчанию 75%)
+---
+- name: ЛАБ - Контроль дисков
+  hosts: all
+  gather_facts: false
+  serial: 4
+  vars:
+    threshold: 75
+  tasks:
+    - name: Разделы выше порога
+      shell: >
+        df -P -x tmpfs -x devtmpfs -x overlay | awk -v t={{ threshold }}
+        'NR>1 {gsub(/%/,"",$5); if ($5+0 >= t) print $6 " " $5 "% (" $4 " свободно)"}'
+      register: full_disks
+      changed_when: false
+      failed_when: false
+
+    - name: Отчёт
+      debug:
+        msg: >-
+          {{ inventory_hostname }}:
+          {{ 'ВНИМАНИЕ, заполнены: ' + (full_disks.stdout_lines | join(', '))
+             if full_disks.stdout else 'все разделы ниже ' + (threshold | string) + '%' }}

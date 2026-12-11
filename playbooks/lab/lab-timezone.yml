@@ -1,0 +1,16 @@
+# Плейбук HomeRepo: ЛАБ - Таймзона Asia/Yekaterinburg
+# Идемпотентный гвард: привести таймзону к лабораторной, включить NTP
+---
+- name: ЛАБ - Таймзона Asia/Yekaterinburg
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 2
+  tasks:
+    - name: Таймзона лаборатории
+      ansible.builtin.timezone:
+        name: Asia/Yekaterinburg
+
+    - name: NTP-синхронизация включена
+      ansible.builtin.command: timedatectl set-ntp true
+      changed_when: false

@@ -1,0 +1,28 @@
+# Плейбук HomeRepo: ЛАБ - Сводка по хостам
+# Read-only: система, ядро, память, диск, аптайм, количество обновлений
+---
+- name: ЛАБ - Сводка по хостам
+  hosts: all
+  gather_facts: true
+  serial: 4
+  tasks:
+    - name: Количество доступных обновлений
+      shell: timeout 120 dnf check-update -q 2>/dev/null | grep -cE '^[^ ]+\.[^ ]+[[:space:]]' || true
+      register: updates_count
+      changed_when: false
+      failed_when: false
+
+    - name: Диски
+      shell: df -h --output=target,pcent,avail -x tmpfs -x devtmpfs -x overlay 2>/dev/null | tail -n +2 | tr '\n' ' '
+      register: disks
+      changed_when: false
+      failed_when: false
+
+    - name: Сводка
+      debug:
+        msg: >-
+          {{ ansible_hostname }}: {{ ansible_distribution }} {{ ansible_distribution_version }},
+          ядро {{ ansible_kernel }}, RAM {{ (ansible_memtotal_mb / 1024) | round(1) }} ГБ,
+          аптайм {{ (ansible_uptime_seconds / 86400) | round(1) }} дн.,
+          обновлений: {{ updates_count.stdout }},
+          диски: {{ disks.stdout }}

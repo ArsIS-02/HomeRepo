@@ -1,0 +1,17 @@
+# Плейбук HomeRepo: ЛАБ - Обновления безопасности
+# Read-only: сколько обновлений безопасности ждёт на каждом хосте
+---
+- name: ЛАБ - Обновления безопасности
+  hosts: all
+  gather_facts: false
+  serial: 4
+  tasks:
+    - name: Список обновлений безопасности
+      shell: timeout 120 dnf updateinfo list security --quiet 2>/dev/null | grep -cE '^(REDO?S|RHSA|ALSA)[- ]' || true
+      register: sec_count
+      changed_when: false
+      failed_when: false
+
+    - name: Отчёт
+      debug:
+        msg: "{{ inventory_hostname }}: обновлений безопасности: {{ sec_count.stdout }}"
