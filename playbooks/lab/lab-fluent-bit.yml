@@ -1,0 +1,67 @@
+# Плейбук HomeRepo: ЛАБ - Унификация сбора логов (fluent-bit)
+# Ставит fluent-bit с эталонным конфигом на контейнерные хосты, где его нет.
+# Идемпотентно; rsyslog-пересылку не трогает (она эталонна на всех хостах).
+---
+- name: ЛАБ - Унификация сбора логов (fluent-bit)
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 2
+  tasks:
+    - name: fluent-bit установлен
+      ansible.builtin.dnf:
+        name: fluent-bit
+        state: present
+
+    - name: Каталог хранения
+      ansible.builtin.file:
+        path: /var/lib/fluent-bit/storage
+        state: directory
+        mode: "0755"
+
+    - name: Эталонный конфиг fluent-bit
+      ansible.builtin.copy:
+        dest: /etc/fluent-bit/fluent-bit.conf
+        mode: "0644"
+        backup: true
+        content: |
+          [SERVICE]
+              Flush            5
+              Log_Level        info
+              storage.path     /var/lib/fluent-bit/storage
+
+          [INPUT]
+              Name             systemd
+              Tag              journal.*
+              Path             /var/log/journal
+              DB               /var/lib/fluent-bit/journal.db
+              Read_From_Tail   On
+              Strip_Underscores On
+
+          [FILTER]
+              Name             grep
+              Match            journal.*
+              Regex            CONTAINER_NAME .+
+
+          [OUTPUT]
+              Name                     gelf
+              Match                    journal.*
+              Host                     redos-server.monitoring.test
+              Port                     12202
+              Mode                     tcp
+              Gelf_Short_Message_Key   MESSAGE
+              Gelf_Host_Key            HOSTNAME
+              Gelf_Level_Key           PRIORITY
+      notify: Перезапустить fluent-bit
+
+    - name: fluent-bit включён и запущен
+      ansible.builtin.systemd:
+        name: fluent-bit
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Перезапустить fluent-bit
+      ansible.builtin.systemd:
+        name: fluent-bit
+        state: restarted

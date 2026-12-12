@@ -17,6 +17,7 @@ homerepo playbook import playbooks/lab/*.yml
 | `lab-listeners.yml` | Какие TCP-порты слушает каждый хост (карта сетевой поверхности) | read-only |
 | `lab-sudo-audit.yml` | Кто имеет sudo: члены wheel и записи sudoers.d | read-only |
 | `lab-cleanup-report.yml` | Где сколько места зря: journald, кэш dnf, /tmp, число старых ядер | read-only |
+| `lab-fluent-bit.yml` | Унификация сбора логов: fluent-bit с эталонным конфигом на контейнерные хосты | идемпотентный |
 
 Особенности:
 
