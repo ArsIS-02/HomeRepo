@@ -1,0 +1,49 @@
+# Плейбук HomeRepo: ЛАБ - Профиль ПО хостов
+# МЕНЯЕТ СОСТОЯНИЕ: ставит пакеты на хосты. Два профиля по архитектуре:
+#   общий набор — на всех; x86_64 — диагностика железа; aarch64 (Pi) — минимальный след.
+# Профиль выбирается автоматически по uname -m, запускать на hosts: all.
+# Идемпотентно: установленные пакеты пропускаются.
+---
+- name: ЛАБ - Профиль ПО хостов
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 2
+  tasks:
+    - name: Определяем архитектуру хоста
+      ansible.builtin.command: uname -m
+      register: lab_arch
+      changed_when: false
+
+    - name: Общий набор на все хосты
+      ansible.builtin.dnf:
+        name:
+          - vim-enhanced                 # на Pi не установлен по умолчанию
+          - curl
+          - htop
+          - tmux
+          - jq
+          - policycoreutils-python-utils # semanage — нужен для работы с SELinux
+          - firewalld
+        state: present
+
+    - name: Профиль x86_64 — диагностика железа
+      ansible.builtin.dnf:
+        name:
+          - smartmontools
+          - lm_sensors
+          - microcode_ctl
+        state: present
+      when: lab_arch.stdout == "x86_64"
+
+    - name: Профиль Pi (aarch64) — инструменты для SD/eMMC
+      ansible.builtin.dnf:
+        name:
+          - f2fs-tools
+        state: present
+      when: lab_arch.stdout == "aarch64"
+      ignore_errors: true               # пакет может отсутствовать в репозитории Pi
+
+    - name: Сводка по хосту
+      ansible.builtin.debug:
+        msg: "профиль применён: arch={{ lab_arch.stdout }}"
