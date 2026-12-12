@@ -1,0 +1,17 @@
+# Плейбук HomeRepo: ЛАБ - Слушающие порты
+# Read-only: какие TCP-порты слушают хосты (карта сетевой поверхности)
+---
+- name: ЛАБ - Слушающие порты
+  hosts: all
+  gather_facts: false
+  serial: 5
+  tasks:
+    - name: Слушающие TCP-порты
+      shell: ss -tlnH 2>/dev/null | awk '{print $4}' | grep -oE '[0-9]+$' | sort -un | tr '\n' ' '
+      register: ports
+      changed_when: false
+      failed_when: false
+
+    - name: Отчёт
+      debug:
+        msg: "{{ inventory_hostname }}: {{ ports.stdout }}"

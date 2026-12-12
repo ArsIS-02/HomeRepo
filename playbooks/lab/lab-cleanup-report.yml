@@ -1,0 +1,22 @@
+# Плейбук HomeRepo: ЛАБ - Что можно почистить
+# Read-only: журналы journald, кэш dnf, /tmp, старые ядра — где сколько места зря
+---
+- name: ЛАБ - Что можно почистить
+  hosts: all
+  gather_facts: false
+  serial: 5
+  tasks:
+    - name: Размеры журналов и кэшей
+      shell: |
+        j=$(journalctl --disk-usage 2>/dev/null | grep -oE '[0-9.]+[MGK]' | head -1)
+        d=$(du -sm /var/cache/dnf 2>/dev/null | cut -f1)
+        t=$(du -sm /tmp 2>/dev/null | cut -f1)
+        k=$(rpm -q kernel 2>/dev/null | wc -l)
+        echo "journal=$j dnf-cache=${d}M tmp=${t}M ядер=$k"
+      register: clean
+      changed_when: false
+      failed_when: false
+
+    - name: Отчёт
+      debug:
+        msg: "{{ inventory_hostname }}: {{ clean.stdout }}"

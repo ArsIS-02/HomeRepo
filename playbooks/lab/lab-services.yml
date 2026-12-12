@@ -1,0 +1,32 @@
+# Плейбук HomeRepo: ЛАБ - Службы безопасности и мониторинга
+# Read-only: статус ключевых служб на каждом хосте
+---
+- name: ЛАБ - Службы безопасности и мониторинга
+  hosts: all
+  gather_facts: false
+  serial: 5
+  vars:
+    watch_services:
+      - wazuh-agent
+      - fluent-bit
+      - auditd
+      - node_exporter
+      - homerepo-agent
+      - periphery
+      - sshd
+      - firewalld
+  tasks:
+    - name: Статус служб
+      shell: |
+        for s in {{ watch_services | join(' ') }}; do
+          st=$(systemctl is-active "$s" 2>/dev/null)
+          [ -z "$st" ] && st="—"
+          echo "$s=$st"
+        done | tr '\n' ' '
+      register: svc
+      changed_when: false
+      failed_when: false
+
+    - name: Отчёт
+      debug:
+        msg: "{{ inventory_hostname }}: {{ svc.stdout }}"

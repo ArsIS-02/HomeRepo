@@ -1,0 +1,21 @@
+# Плейбук HomeRepo: ЛАБ - Аудит sudo
+# Read-only: кто имеет права sudo на каждом хосте (wheel + sudoers.d)
+---
+- name: ЛАБ - Аудит sudo
+  hosts: all
+  gather_facts: false
+  serial: 5
+  tasks:
+    - name: Члены wheel и sudoers.d
+      shell: |
+        echo -n "wheel="
+        getent group wheel | cut -d: -f4
+        echo -n "sudoers.d: "
+        grep -hE '^[a-zA-Z]' /etc/sudoers.d/* 2>/dev/null | awk '{print $1}' | sort -u | tr '\n' ' '
+      register: sudoers
+      changed_when: false
+      failed_when: false
+
+    - name: Отчёт
+      debug:
+        msg: "{{ inventory_hostname }}: {{ sudoers.stdout_lines | join(' | ') }}"

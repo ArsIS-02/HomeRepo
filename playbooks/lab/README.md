@@ -13,6 +13,10 @@ homerepo playbook import playbooks/lab/*.yml
 | `lab-security-updates.yml` | Считает обновления безопасности (`dnf updateinfo list security`) на каждом хосте | read-only |
 | `lab-disk-usage.yml` | Находит разделы с заполнением ≥ 75 % (порог — переменная `threshold`) | read-only |
 | `lab-timezone.yml` | Гарантирует таймзону Asia/Yekaterinburg и включённую NTP-синхронизацию | идемпотентный |
+| `lab-services.yml` | Статус ключевых служб: wazuh-agent, fluent-bit, auditd, node_exporter, homerepo-agent, periphery, sshd, firewalld | read-only |
+| `lab-listeners.yml` | Какие TCP-порты слушает каждый хост (карта сетевой поверхности) | read-only |
+| `lab-sudo-audit.yml` | Кто имеет sudo: члены wheel и записи sudoers.d | read-only |
+| `lab-cleanup-report.yml` | Где сколько места зря: journald, кэш dnf, /tmp, число старых ядер | read-only |
 
 Особенности:
 
