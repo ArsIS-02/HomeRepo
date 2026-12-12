@@ -1,0 +1,26 @@
+# Плейбук HomeRepo: ЛАБ - Связность
+# Read-only: доступность ключевых служб лаборатории с каждого хоста
+---
+- name: ЛАБ - Связность
+  hosts: all
+  gather_facts: false
+  serial: 5
+  vars:
+    checks:
+      - { name: graylog-api, port: 443, host: graylog.apps.monitoring.test }
+      - { name: wazuh-manager, port: 1514, host: redosrp16.monitoring.test }
+      - { name: freeipa-ldap, port: 389, host: server.monitoring.test }
+      - { name: homerepo, port: 443, host: homerepo.apps.monitoring.test }
+  tasks:
+    - name: Проверка портов
+      shell: |
+        {% for c in checks %}
+        timeout 3 bash -c "echo > /dev/tcp/{{ c.host }}/{{ c.port }}" 2>/dev/null && echo -n "{{ c.name }}=ок " || echo -n "{{ c.name }}=НЕТ "
+        {% endfor %}
+      register: conn
+      changed_when: false
+      failed_when: false
+
+    - name: Отчёт
+      debug:
+        msg: "{{ inventory_hostname }}: {{ conn.stdout }}"

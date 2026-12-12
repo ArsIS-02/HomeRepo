@@ -1,0 +1,20 @@
+# Плейбук HomeRepo: ЛАБ - SELinux
+# Read-only: режим SELinux и отказы (AVC denied) за последние сутки
+---
+- name: ЛАБ - SELinux
+  hosts: all
+  gather_facts: false
+  serial: 5
+  tasks:
+    - name: Режим и отказы
+      shell: |
+        mode=$(getenforce 2>/dev/null || echo "нет")
+        denials=$(sudo -n ausearch -m avc -ts recent 2>/dev/null | grep -c "avc:  denied"; true)
+        echo "режим=$mode отказов_за_сутки=${denials:-0}"
+      register: se
+      changed_when: false
+      failed_when: false
+
+    - name: Отчёт
+      debug:
+        msg: "{{ inventory_hostname }}: {{ se.stdout }}"

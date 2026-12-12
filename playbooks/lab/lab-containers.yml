@@ -1,0 +1,22 @@
+# Плейбук HomeRepo: ЛАБ - Контейнеры podman
+# Read-only: состояние контейнеров на хостах (всего, работает, нездоровые, перезапуски)
+---
+- name: ЛАБ - Контейнеры podman
+  hosts: all
+  gather_facts: false
+  serial: 5
+  tasks:
+    - name: Состояние контейнеров
+      shell: |
+        command -v podman >/dev/null || { echo "podman=нет"; exit 0; }
+        total=$(sudo -n podman ps -aq 2>/dev/null | wc -l)
+        up=$(sudo -n podman ps -q 2>/dev/null | wc -l)
+        bad=$(sudo -n podman ps -a --format '{{ "{{" }}.Names{{ "}}" }} {{ "{{" }}.State{{ "}}" }}' 2>/dev/null | awk '$2=="exited"||$2=="dead"||$2=="created"{printf "%s ", $1}')
+        echo "всего=$total работает=$up остановлены/упали: ${bad:-нет}"
+      register: ctr
+      changed_when: false
+      failed_when: false
+
+    - name: Отчёт
+      debug:
+        msg: "{{ inventory_hostname }}: {{ ctr.stdout }}"

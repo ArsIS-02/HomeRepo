@@ -1,0 +1,25 @@
+# Плейбук HomeRepo: ЛАБ - Сроки сертификатов
+# Read-only: TLS-сертификаты хоста, истекающие в ближайшие 30 дней
+---
+- name: ЛАБ - Сроки сертификатов
+  hosts: all
+  gather_facts: false
+  serial: 5
+  vars:
+    warn_days: 30
+  tasks:
+    - name: Сертификаты с истечением < {{ warn_days }} дней
+      shell: |
+        for d in /etc/pki/tls/certs /etc/pki/ca-trust/source/anchors /usr/local/share/ca-certificates; do
+          [ -d "$d" ] || continue
+          find "$d" -maxdepth 2 -type f \( -name '*.pem' -o -name '*.crt' -o -name '*.cer' \) 2>/dev/null
+        done | while read -r f; do
+          openssl x509 -in "$f" -noout -checkend $(( {{ warn_days }} * 86400 )) >/dev/null 2>&1 || echo "$f"
+        done | head -10
+      register: expiring
+      changed_when: false
+      failed_when: false
+
+    - name: Отчёт
+      debug:
+        msg: "{{ inventory_hostname }}: {{ 'истекают: ' + (expiring.stdout_lines | join(', ')) if expiring.stdout else 'все сертификаты свежие (> ' + warn_days|string + ' дн.)' }}"
