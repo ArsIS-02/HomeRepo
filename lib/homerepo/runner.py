@@ -195,7 +195,7 @@ class Runner:
                 except OSError:
                     pass
                 cmd += ["-e", "@secret.json"]
-            ssh_args = ("-o ControlMaster=auto -o ControlPersist=60s -o StrictHostKeyChecking=accept-new "
+            ssh_args = ("-o ControlMaster=auto -o ControlPersist=600s -o StrictHostKeyChecking=accept-new "
                         "-o UserKnownHostsFile=%s -o ConnectTimeout=15"
                         % os.path.join(self.cfg.runner_home, ".ssh", "known_hosts"))
             env = {
@@ -219,7 +219,15 @@ class Runner:
                 "PYTHONUNBUFFERED": "1",
             }
             with open(env["ANSIBLE_CONFIG"], "w") as f:
-                f.write("[defaults]\n")  # пустой: глобальный /etc/ansible/ansible.cfg не влияет на запуск
+                # Свой конфиг: глобальный /etc/ansible/ansible.cfg на запуск не влияет.
+                # forks=10 — все хосты лаборатории параллельно; pipelining режет
+                # число SSH-вызовов на задачу (с sudo без requiretty безопасно).
+                # Кэш фактов не включаем: в плейбуках важны свежие аптайм/диски.
+                f.write("[defaults]\n"
+                        "forks = 10\n"
+                        "pipelining = True\n"
+                        "host_key_checking = False\n"
+                        "interpreter_python = auto_silent\n")
             self.add_log(rid, "$ %s\n" % " ".join(cmd))
             p = subprocess.Popen(cmd, cwd=wd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                  stdin=subprocess.DEVNULL, start_new_session=True)
