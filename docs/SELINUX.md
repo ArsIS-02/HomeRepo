@@ -76,6 +76,14 @@ sudo semanage fcontext -a -t container_file_t "/mnt/wazuh-ssd(/.*)?"
 sudo restorecon -R /mnt/wazuh-ssd
 ```
 
+Та же картина на homeserver с NetAlertX: bind-монтирование /var/lib/netalertx_data осталось в `var_lib_t`, PHP в контейнере не мог прочитать /data/config/app.conf («Permission denied», 502 через Caddy). Лечится так же:
+
+```bash
+sudo semanage fcontext -a -t container_file_t "/var/lib/netalertx_data(/.*)?"
+sudo restorecon -R /var/lib/netalertx_data
+sudo podman restart netalertx
+```
+
 ### 3. nginx → upstream (redosrp16)
 
 HomeRepo проксируется nginx'ом на 127.0.0.1:8090 — в Enforcing соединения httpd_t наружу запрещены (502 Bad Gateway).
