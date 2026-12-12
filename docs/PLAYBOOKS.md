@@ -56,6 +56,7 @@
 | 15 | Deploy keytabs на хосты | Доставка сгенерированных keytab на хосты + проверка kinit |
 | 16 | Install Node Exporter | Установка node_exporter на новый хост |
 | 23 | Komodo host | Подключение хоста к Komodo (агент Periphery) |
+| 42 | ЛАБ — Portainer Agent | Агент Portainer (tcp/9001, `label=disable` для SELinux, автозапуск через podman-restart) |
 
 ## Удалены при ревизии 12.12.2026
 

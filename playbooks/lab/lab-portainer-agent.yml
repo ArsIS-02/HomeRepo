@@ -1,0 +1,59 @@
+# Плейбук HomeRepo: ЛАБ - Portainer Agent
+# МЕНЯЕТ СОСТОЯНИЕ: разворачивает portainer-agent на хосте (tcp/9001),
+# чтобы Portainer (redos-server) мог управлять его контейнерами.
+# Запускать точечно:  --limit wazuh
+# Особенности: --security-opt label=disable обязателен при SELinux Enforcing
+# (иначе агент не может прочитать /run/podman/podman.sock);
+# podman-restart.service включается для автозапуска после перезагрузки.
+---
+- name: ЛАБ - Portainer Agent
+  hosts: all
+  gather_facts: false
+  serial: 2
+  become: true
+  tasks:
+    - name: Порт 9001 в firewalld
+      ansible.builtin.shell: firewall-cmd --permanent --add-port=9001/tcp && firewall-cmd --reload
+      changed_when: true
+      failed_when: false
+
+    - name: Контейнер portainer_agent
+      containers.podman.podman_container:
+        name: portainer_agent
+        image: docker.io/portainer/agent:latest
+        state: started
+        restart_policy: always
+        network: host
+        security_opt:
+          - label=disable
+        volume:
+          - /run/podman/podman.sock:/var/run/docker.sock
+          - /var/lib/containers/storage/volumes:/var/lib/containers/storage/volumes
+      ignore_errors: true
+      register: ctr
+
+    - name: Контейнер portainer_agent (fallback без коллекции containers.podman)
+      ansible.builtin.shell: |
+        podman rm -f portainer_agent >/dev/null 2>&1 || true
+        podman run -d --name portainer_agent --restart=always --network host \
+          --security-opt label=disable \
+          -v /run/podman/podman.sock:/var/run/docker.sock \
+          -v /var/lib/containers/storage/volumes:/var/lib/containers/storage/volumes \
+          docker.io/portainer/agent:latest
+      when: ctr is failed
+      changed_when: true
+
+    - name: Автозапуск контейнеров после перезагрузки
+      ansible.builtin.systemd:
+        name: podman-restart.service
+        enabled: true
+        state: started
+
+    - name: Проверка
+      ansible.builtin.shell: sleep 3; podman ps --noheading | grep portainer_agent; ss -tln | grep 9001
+      register: chk
+      changed_when: false
+
+    - name: Отчёт
+      debug:
+        msg: "{{ inventory_hostname }}: {{ chk.stdout_lines | join(' | ') }}"

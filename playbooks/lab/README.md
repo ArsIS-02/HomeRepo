@@ -22,6 +22,7 @@ homerepo playbook import playbooks/lab/*.yml
 | `lab-selinux.yml` | Режим SELinux и число отказов (AVC denied) за последние сутки | read-only |
 | `lab-connectivity.yml` | Связность с ключевыми сервисами: Graylog API, Wazuh manager, FreeIPA LDAP, HomeRepo | read-only |
 | `lab-containers.yml` | Состояние rootful-контейнеров podman: всего/работает/остановлены (через `sudo -n`) | read-only |
+| `lab-portainer-agent.yml` | Разворачивает portainer-agent (tcp/9001, `label=disable` для SELinux, автозапуск) | идемпотентный, точечный (`--limit`) |
 
 Особенности:
 
