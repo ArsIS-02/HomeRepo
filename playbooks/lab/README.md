@@ -18,7 +18,7 @@ homerepo playbook import playbooks/lab/*.yml
 | `lab-sudo-audit.yml` | Кто имеет sudo: члены wheel и записи sudoers.d | read-only |
 | `lab-cleanup-report.yml` | Где сколько места зря: journald, кэш dnf, /tmp, число старых ядер | read-only |
 | `lab-fluent-bit.yml` | Унификация сбора логов: fluent-bit с эталонным конфигом на контейнерные хосты | идемпотентный |
-| `lab-cert-expiry.yml` | Сертификаты с истекающим сроком (< 30 дней) на всех хостах | read-only |
+| `lab-cert-expiry.yml` | Сертификаты с истекающим сроком (< 30 дней) на всех хостах (через `sudo -n`, без ложных срабатываний на правах) | read-only |
 | `lab-selinux.yml` | Режим SELinux и число отказов (AVC denied) за последние сутки | read-only |
 | `lab-connectivity.yml` | Связность с ключевыми сервисами: Graylog API, Wazuh manager, FreeIPA LDAP, HomeRepo | read-only |
 | `lab-containers.yml` | Состояние rootful-контейнеров podman: всего/работает/остановлены (через `sudo -n`) | read-only |

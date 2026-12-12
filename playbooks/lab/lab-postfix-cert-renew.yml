@@ -1,0 +1,44 @@
+# Плейбук HomeRepo: ЛАБ - Перевыпуск сертификата postfix
+# МЕНЯЕТ СОСТОЯНИЕ: перевыпускает самоподписанный /etc/pki/tls/certs/postfix.pem
+# (и ключ /etc/pki/tls/private/postfix.key) на 5 лет, CN = FQDN хоста.
+# Запускать точечно:  --limit wazuh,homeserver,wazuh-homelab
+---
+- name: ЛАБ - Перевыпуск сертификата postfix
+  hosts: all
+  gather_facts: false
+  serial: 2
+  tasks:
+    - name: Бэкап текущих cert/key
+      shell: |
+        ts=$(date +%Y%m%d-%H%M%S)
+        [ -f /etc/pki/tls/certs/postfix.pem ] && cp -a /etc/pki/tls/certs/postfix.pem /etc/pki/tls/certs/postfix.pem.bak-$ts
+        [ -f /etc/pki/tls/private/postfix.key ] && cp -a /etc/pki/tls/private/postfix.key /etc/pki/tls/private/postfix.key.bak-$ts
+        echo "backup=$ts"
+      become: true
+      register: bak
+      changed_when: true
+
+    - name: Генерация нового ключа и самоподписанного сертификата (5 лет)
+      shell: |
+        fqdn=$(hostname -f 2>/dev/null || hostname)
+        openssl req -x509 -newkey rsa:2048 -sha256 -days 1825 -nodes \
+          -subj "/CN=${fqdn}" \
+          -keyout /etc/pki/tls/private/postfix.key \
+          -out /etc/pki/tls/certs/postfix.pem >/dev/null 2>&1
+        chmod 600 /etc/pki/tls/private/postfix.key
+        chmod 644 /etc/pki/tls/certs/postfix.pem
+        openssl x509 -in /etc/pki/tls/certs/postfix.pem -noout -subject -enddate
+      become: true
+      register: newcert
+      changed_when: true
+
+    - name: Перечитать конфигурацию postfix
+      systemd:
+        name: postfix
+        state: reloaded
+      become: true
+      failed_when: false
+
+    - name: Отчёт
+      debug:
+        msg: "{{ inventory_hostname }}: {{ newcert.stdout_lines | join(' | ') }}"
