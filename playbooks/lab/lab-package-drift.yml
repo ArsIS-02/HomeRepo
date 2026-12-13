@@ -1,0 +1,45 @@
+# Плейбук HomeRepo: ЛАБ - Пакетный дрейф Pi
+# Read-only: сравнение состава rpm на Pi-хостах с референсом (redos-raspi).
+# Имена пакетов без версий; хост с ролью (GLPI, wazuh-стек) законно отличается —
+# смотреть глазами, плейбук даёт факт расхождения.
+---
+- name: ЛАБ - Пакетный дрейф Pi
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 2
+  vars:
+    ref_host: redos-raspi
+  tasks:
+    - name: Архитектура
+      ansible.builtin.command: uname -m
+      register: pk_arch
+      changed_when: false
+
+    - name: Список пакетов референса
+      ansible.builtin.shell: rpm -qa --qf '%{NAME}\n' | sort -u
+      register: pk_ref
+      changed_when: false
+      delegate_to: "{{ ref_host }}"
+      run_once: true
+
+    - name: Список пакетов хоста
+      ansible.builtin.shell: rpm -qa --qf '%{NAME}\n' | sort -u
+      register: pk_mine
+      changed_when: false
+      when: pk_arch.stdout == "aarch64"
+
+    - name: Вердикт
+      ansible.builtin.debug:
+        msg: >-
+          {% if pk_arch.stdout != "aarch64" %}пропуск: не Pi
+          {% elif inventory_hostname == ref_host %}эталон (референс сравнения)
+          {% else -%}
+          {% set mine = pk_mine.stdout_lines -%}
+          {% set ref = pk_ref.stdout_lines -%}
+          {% set extra = mine | difference(ref) -%}
+          {% set missing = ref | difference(mine) -%}
+          расхождения с {{ ref_host }}: +{{ extra | length }}/-{{ missing | length }}
+          {% if extra %} лишние: {{ extra | join(',') }}{% endif -%}
+          {% if missing %} нет: {{ missing | join(',') }}{% endif -%}
+          {% endif %}

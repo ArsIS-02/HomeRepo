@@ -1,0 +1,22 @@
+# Плейбук HomeRepo: ЛАБ - Failed-юниты systemd
+# Read-only: упавшие systemd-юниты на всех хостах одной строкой на хост.
+# (Прецедент: php-fpm на homeserver упал после ребута 12.12 — заметили случайно.)
+---
+- name: ЛАБ - Failed-юниты systemd
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 2
+  tasks:
+    - name: Список failed-юнитов
+      ansible.builtin.shell: systemctl --failed --no-legend --no-pager 2>/dev/null | awk '$1=="●" {print $2} $1!="●" && NF>0 {print $1}' | paste -sd, -
+      register: fu_list
+      changed_when: false
+      failed_when: false
+
+    - name: Вердикт
+      ansible.builtin.debug:
+        msg: >-
+          {% set u = fu_list.stdout | trim -%}
+          {% if u %}⚠ failed: {{ u }}
+          {% else %}OK: failed-юнитов нет{% endif %}

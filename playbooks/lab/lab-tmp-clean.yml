@@ -1,0 +1,33 @@
+# Плейбук HomeRepo: ЛАБ - Гвард чистки /tmp
+# МЕНЯЕТ СОСТОЯНИЕ (минимально): гарантирует активный systemd-tmpfiles-clean.timer.
+# Плюс read-only отчёт: возраст самого старого файла в /tmp.
+---
+- name: ЛАБ - Гвард чистки /tmp
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 2
+  tasks:
+    - name: Таймер чистки активен и в автозагрузке
+      ansible.builtin.systemd:
+        name: systemd-tmpfiles-clean.timer
+        state: started
+        enabled: true
+
+    - name: Возраст старейшего файла в /tmp (дни)
+      ansible.builtin.shell: |
+        old=$(find /tmp -xdev -type f -printf '%T@\n' 2>/dev/null | sort -n | head -1 | cut -d. -f1)
+        if [ -n "$old" ]; then
+          echo $(( ($(date +%s) - old) / 86400 ))
+        else
+          echo 0
+        fi
+      register: tc_old
+      changed_when: false
+
+    - name: Отчёт
+      ansible.builtin.debug:
+        msg: >-
+          {% set d = tc_old.stdout | int -%}
+          {% if d > 30 %}⚠ таймер включён, но в /tmp есть файлы старше 30 дней (макс {{ d }}д) — проверить политику tmpfiles
+          {% else %}OK: таймер включён, самый старый файл в /tmp — {{ d }}д{% endif %}

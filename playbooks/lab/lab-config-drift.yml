@@ -1,0 +1,36 @@
+# Плейбук HomeRepo: ЛАБ - Дрейф ключевых конфигов
+# Read-only: сверка sha256 (selinux config + sshd_config + fluent-bit.conf)
+# с эталоном на хост, снятым 13.12.2026. Зоны firewalld в хеш не входят —
+# firewalld перезаписывает их при перезапуске контейнеров (дребезг);
+# firewalld покрыт отдельным гвардом «ЛАБ - Гвард firewalld».
+# Хеш изменился, а мы ничего не правили = конфигурационный дрейф / чужие руки.
+# После осознанной правки конфигов — обновить эталон в vars.
+---
+- name: ЛАБ - Дрейф ключевых конфигов
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 2
+  vars:
+    ref_hashes:
+      server: "dee7e8f046438000"
+      wazuh: "dee7e8f046438000"
+      wazuh-homelab: "dee7e8f046438000"
+      homeserver: "fd654fbd2bcc3374"
+      redosrp16: "dc7bf68c69ef122a"
+      redos-server: "4de9a496d11d67ca"
+      redos-raspi: "a3324138c54d50f0"
+      homelab: "33637a6c093a918c"
+  tasks:
+    - name: Текущий хеш конфигов
+      ansible.builtin.shell: cat /etc/selinux/config /etc/ssh/sshd_config /etc/fluent-bit/fluent-bit.conf 2>/dev/null | sha256sum | cut -c1-16
+      register: dg_now
+      changed_when: false
+
+    - name: Вердикт
+      ansible.builtin.debug:
+        msg: >-
+          {% set ref = ref_hashes.get(inventory_hostname) -%}
+          {% if ref is none %}нет эталона для хоста
+          {% elif dg_now.stdout == ref %}OK: конфиги по эталону
+          {% else %}⚠ ДРЕЙФ: {{ dg_now.stdout }} вместо {{ ref }} — проверить selinux/sshd/fluent-bit{% endif %}

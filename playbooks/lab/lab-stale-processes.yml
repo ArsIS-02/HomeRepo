@@ -1,0 +1,34 @@
+# Плейбук HomeRepo: ЛАБ - Зависшие процессы
+# Read-only: зомби, процессы старше 30 дней (кроме вечных системных),
+# зависшие сессии tmux/screen.
+---
+- name: ЛАБ - Зависшие процессы
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 2
+  tasks:
+    - name: Зомби и старые процессы
+      ansible.builtin.shell: |
+        z=$(ps axo stat | grep -c '^Z' || true)
+        echo "zombies=$z"
+        ps axo pid,etimes,comm --sort=-etimes | awk 'NR>1 && $2 > 2592000 && $3 !~ /^(systemd|sshd|mariadbd|mongod|mysqld|nginx|named|dbus)/ {printf "%s(%dd) ", $3, int($2/86400)}' | head -c 300
+        echo
+        tm=$(pgrep -c tmux 2>/dev/null || echo 0)
+        sc=$(pgrep -c screen 2>/dev/null || echo 0)
+        echo "tmux=$tm screen=$sc"
+      register: sp_out
+      changed_when: false
+      failed_when: false
+
+    - name: Отчёт
+      ansible.builtin.debug:
+        msg: >-
+          {% set z = (sp_out.stdout_lines[0] | default('zombies=0')).split('=')[1] | int -%}
+          {% set old = sp_out.stdout_lines[1] | default('') | trim -%}
+          {% set sess = sp_out.stdout_lines[2] | default('') -%}
+          {% set warn = [] -%}
+          {% if z > 0 %}{{ warn.append('зомби: ' ~ (z | string)) }}{% endif -%}
+          {% if old %}{{ warn.append('старше 30д: ' ~ old) }}{% endif -%}
+          {% if warn %}⚠ {{ warn | join('; ') }} ({{ sess }})
+          {% else %}OK: зомби нет, древних процессов нет ({{ sess }}){% endif %}

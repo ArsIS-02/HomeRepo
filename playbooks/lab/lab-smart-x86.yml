@@ -1,0 +1,38 @@
+# Плейбук HomeRepo: ЛАБ - SMART дисков x86
+# Read-only: здоровье дисков на классических хостах (smartmontools ставит
+# плейбук «ЛАБ - Профиль ПО хостов»). На Pi (aarch64) — пропуск.
+---
+- name: ЛАБ - SMART дисков x86
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 2
+  tasks:
+    - name: Архитектура
+      ansible.builtin.command: uname -m
+      register: sm_arch
+      changed_when: false
+
+    - name: SMART-статус всех дисков
+      ansible.builtin.shell: |
+        for d in $(lsblk -dn -o NAME | grep -vE '^(loop|zram|mmcblk)'); do
+          st=$(smartctl -H "/dev/$d" 2>/dev/null | grep -E "overall-health|SMART support" | head -1 | grep -oE "PASSED|FAILED|Unavailable" )
+          rl=$(smartctl -A "/dev/$d" 2>/dev/null | awk '/Reallocated_Sector/{print $NF}')
+          echo "/dev/$d: ${st:-no-data} realloc=${rl:-0}"
+        done
+      register: sm_out
+      changed_when: false
+      failed_when: false
+      when: sm_arch.stdout == "x86_64"
+
+    - name: Отчёт
+      ansible.builtin.debug:
+        msg: >-
+          {% if sm_arch.stdout != "x86_64" %}пропуск: Pi (SD/eMMC, SMART нет)
+          {% else -%}
+          {% set bad = sm_out.stdout_lines | default([]) | select('search', 'FAILED') | list -%}
+          {% set worn = sm_out.stdout_lines | default([]) | select('search', 'realloc=([1-9][0-9]{2,})') | list -%}
+          {% if bad %}⚠ {{ bad | join('; ') }}
+          {% elif worn %}тепло: {{ worn | join('; ') }}
+          {% else %}OK: {{ sm_out.stdout_lines | default([]) | join(' | ') }}{% endif -%}
+          {% endif %}

@@ -1,0 +1,36 @@
+# Плейбук HomeRepo: ЛАБ - Гвард SELinux booleans
+# Read-only: эталонные booleans на месте (прецедент: httpd_can_network_connect=1
+# на redosrp16 чинил 502 от nginx на HomeRepo, 12.12.2026).
+---
+- name: ЛАБ - Гвард SELinux booleans
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 2
+  vars:
+    expected_booleans:
+      redosrp16:
+        - httpd_can_network_connect
+  tasks:
+    - name: Проверка эталонных booleans
+      ansible.builtin.shell: |
+        for b in {{ expected_booleans.get(inventory_hostname, []) | join(' ') }}; do
+          v=$(getsebool "$b" 2>/dev/null | awk '{print $3}')
+          echo "$b=$v"
+        done
+      register: sb_state
+      changed_when: false
+      when: expected_booleans.get(inventory_hostname) is not none
+
+    - name: Вердикт
+      ansible.builtin.debug:
+        msg: >-
+          {% set bad = sb_state.stdout_lines | default([]) | reject('search', '=on$') | list -%}
+          {% if bad %}⚠ отключены: {{ bad | join('; ') }}
+          {% else %}OK: {{ sb_state.stdout_lines | join(', ') }}{% endif %}
+      when: expected_booleans.get(inventory_hostname) is not none
+
+    - name: Пропуск
+      ansible.builtin.debug:
+        msg: "пропуск: эталонных booleans для хоста нет"
+      when: expected_booleans.get(inventory_hostname) is none

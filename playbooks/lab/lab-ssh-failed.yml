@@ -1,0 +1,30 @@
+# Плейбук HomeRepo: ЛАБ - Неудачные SSH-входы за сутки
+# Read-only: число failed-попыток и топ-5 источников по журналу sshd.
+# Дополняет детекты Graylog: оперативная сводка прямо в отчёте плейбука.
+---
+- name: ЛАБ - Неудачные SSH-входы за сутки
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 2
+  tasks:
+    - name: Сводка неудачных входов
+      ansible.builtin.shell: |
+        n=$(journalctl _COMM=sshd --since "24 hours ago" --no-pager 2>/dev/null | grep -cE "Failed password|Invalid user")
+        echo "failed=$n"
+        journalctl _COMM=sshd --since "24 hours ago" --no-pager 2>/dev/null \
+          | grep -oE "from [0-9.]+" | sort | uniq -c | sort -rn | head -5 \
+          | awk '{printf "%s:%s ", $2, $1}'
+        echo
+      register: sf_stat
+      changed_when: false
+      failed_when: false
+
+    - name: Отчёт
+      ansible.builtin.debug:
+        msg: >-
+          {% set n = (sf_stat.stdout_lines | default(['failed=0']))[0].split('=')[1] | int -%}
+          {% set top = sf_stat.stdout_lines | default([]) | last -%}
+          {% if n == 0 %}OK: неудачных входов за сутки нет
+          {% elif n < 20 %}норма: {{ n }} неудачных ({{ top | trim }})
+          {% else %}⚠ {{ n }} неудачных за сутки! Топ: {{ top | trim }}{% endif %}

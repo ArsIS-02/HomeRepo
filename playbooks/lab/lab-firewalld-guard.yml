@@ -1,0 +1,36 @@
+# Плейбук HomeRepo: ЛАБ - Гвард firewalld
+# Read-only: firewalld запущен и в автозагрузке, дефолтная зона public,
+# panic-mode выключен. (Прецедент: выключенный firewalld давал
+# некорректную картину в Zaslon, 12.12.2026.)
+---
+- name: ЛАБ - Гвард firewalld
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 2
+  tasks:
+    - name: Состояние firewalld
+      ansible.builtin.shell: |
+        echo "active=$(systemctl is-active firewalld)"
+        echo "enabled=$(systemctl is-enabled firewalld)"
+        echo "zone=$(firewall-cmd --get-default-zone 2>/dev/null)"
+        echo "panic=$(firewall-cmd --query-panic 2>/dev/null)"
+      register: fw_state
+      changed_when: false
+      failed_when: false
+
+    - name: Вердикт
+      ansible.builtin.debug:
+        msg: >-
+          {% set s = {} -%}
+          {% for line in fw_state.stdout_lines | default([]) -%}
+          {%   set kv = line.split('=', 1) -%}
+          {%   if kv | length == 2 %}{{ s.update({kv[0]: kv[1]}) }}{% endif -%}
+          {% endfor -%}
+          {% set problems = [] -%}
+          {% if s.get('active') != 'active' %}{{ problems.append('не запущен (' ~ s.get('active', 'unknown') ~ ')') }}{% endif -%}
+          {% if s.get('enabled') != 'enabled' %}{{ problems.append('не в автозагрузке (' ~ s.get('enabled', 'unknown') ~ ')') }}{% endif -%}
+          {% if s.get('zone') not in ['public', ''] %}{{ problems.append('дефолтная зона: ' ~ s.get('zone')) }}{% endif -%}
+          {% if s.get('panic') == 'yes' %}{{ problems.append('PANIC-MODE ВКЛЮЧЁН') }}{% endif -%}
+          {% if problems %}⚠ {{ problems | join('; ') }}
+          {% else %}OK: active, enabled, зона {{ s.get('zone', '?') }}, panic off{% endif %}

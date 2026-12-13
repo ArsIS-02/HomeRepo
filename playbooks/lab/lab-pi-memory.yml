@@ -1,0 +1,38 @@
+# Плейбук HomeRepo: ЛАБ - Память и zram на Pi
+# Read-only: использование RAM и zram-swap на aarch64. Заполненный zram —
+# ранний сигнал утечек памяти; своп на SD убивает карту.
+---
+- name: ЛАБ - Память и zram на Pi
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 2
+  tasks:
+    - name: Архитектура
+      ansible.builtin.command: uname -m
+      register: pm_arch
+      changed_when: false
+
+    - name: RAM и swap
+      ansible.builtin.shell: |
+        free -m | awk '/^Mem:/{printf "mem_used_pct=%d ", $3/$2*100} /^Swap:/{if ($2>0) printf "swap_used_pct=%d", $3/$2*100; else printf "swap_used_pct=0"}'
+        echo
+        awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{printf "mem_avail_mb=%d", a/1024}' /proc/meminfo
+      register: pm_out
+      changed_when: false
+      when: pm_arch.stdout == "aarch64"
+
+    - name: Отчёт
+      ansible.builtin.debug:
+        msg: >-
+          {% if pm_arch.stdout != "aarch64" %}пропуск: не Pi
+          {% else -%}
+          {% set line = pm_out.stdout_lines[0] | default('') -%}
+          {% set mem = (line | regex_search('mem_used_pct=(\\d+)', '\\1') | first | default('0')) | int -%}
+          {% set sw = (line | regex_search('swap_used_pct=(\\d+)', '\\1') | first | default('0')) | int -%}
+          {% set warn = [] -%}
+          {% if mem >= 85 %}{{ warn.append("RAM " ~ mem ~ "%") }}{% endif -%}
+          {% if sw >= 60 %}{{ warn.append("zram " ~ sw ~ "%") }}{% endif -%}
+          {% if warn %}⚠ {{ warn | join('; ') }}
+          {% else %}OK: RAM {{ mem }}%, zram {{ sw }}%{% endif -%}
+          {% endif %}
