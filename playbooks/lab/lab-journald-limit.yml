@@ -1,0 +1,53 @@
+# Плейбук HomeRepo: ЛАБ - Лимит journald на Pi
+# МЕНЯЕТ СОСТОЯНИЕ: на хостах с SD/eMMC ограничивает journald (SystemMaxUse=500M)
+# и вакуумирует журналы до лимита. SD-карта живёт дольше: меньше записи,
+# меньше занятого места для wear-leveling.
+# Идемпотентно; x86_64-хосты пропускаются.
+---
+- name: ЛАБ - Лимит journald на Pi
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 2
+  tasks:
+    - name: Архитектура
+      ansible.builtin.command: uname -m
+      register: jl_arch
+      changed_when: false
+
+    - name: Наличие SD/eMMC
+      ansible.builtin.shell: ls /dev/mmcblk* 2>/dev/null | head -1 || true
+      register: jl_mmc
+      changed_when: false
+      when: jl_arch.stdout == "aarch64"
+
+    - name: Лимит journald 500M в конфиге
+      ansible.builtin.lineinfile:
+        path: /etc/systemd/journald.conf
+        regexp: '^#?SystemMaxUse='
+        line: 'SystemMaxUse=500M'
+        insertafter: '^\[Journal\]'
+        create: true
+      register: jl_conf
+      when: jl_arch.stdout == "aarch64" and jl_mmc.stdout | length > 0
+
+    - name: Перечитать конфиг journald (только при изменении)
+      ansible.builtin.command: systemctl restart systemd-journald
+      when: jl_conf is changed
+
+    - name: Вакуум журналов до 500M
+      ansible.builtin.command: journalctl --vacuum-size=500M
+      register: jl_vacuum
+      changed_when: "'Vacuuming done' in jl_vacuum.stderr or 'freed' in jl_vacuum.stderr"
+      failed_when: false
+      when: jl_arch.stdout == "aarch64" and jl_mmc.stdout | length > 0
+
+    - name: Итог
+      ansible.builtin.debug:
+        msg: >-
+          {% if jl_arch.stdout != "aarch64" or jl_mmc.stdout | length == 0 -%}
+          пропуск: не Pi
+          {% else -%}
+          {{ jl_vacuum.stderr | default("") | regex_search("freed.*") | default("журналы в пределах лимита", true) }}
+          {% endif %}
+      when: jl_arch.stdout == "aarch64"
