@@ -1,0 +1,30 @@
+# Плейбук HomeRepo: ЛАБ - Индексы OpenSearch (Graylog)
+# Read-only: размеры индексов graylog_* и общий объём — контроль ретеншна.
+# Смысл есть только на redos-server, на остальных — пропуск.
+---
+- name: ЛАБ - Индексы OpenSearch (Graylog)
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 2
+  vars:
+    os_host: redos-server
+  tasks:
+    - name: Топ индексов по размеру
+      ansible.builtin.shell: |
+        curl -s --max-time 8 "http://127.0.0.1:9200/_cat/indices/graylog_*?h=index,docs.count,store.size&s=store.size:desc" | head -5
+        echo "---"
+        curl -s --max-time 8 "http://127.0.0.1:9200/_cat/indices/graylog_*?h=store.size" | awk '{u=$1} /gb/{g+=u} /mb/{m+=u} END{printf "итого: %.1f ГБ, индексов: %d\n", g+m/1024, NR}'
+      register: os_idx
+      changed_when: false
+      when: inventory_hostname == os_host
+
+    - name: Отчёт
+      ansible.builtin.debug:
+        msg: "{{ os_idx.stdout_lines | join(' | ') }}"
+      when: inventory_hostname == os_host
+
+    - name: Пропуск
+      ansible.builtin.debug:
+        msg: "пропуск: OpenSearch проверяется на {{ os_host }}"
+      when: inventory_hostname != os_host

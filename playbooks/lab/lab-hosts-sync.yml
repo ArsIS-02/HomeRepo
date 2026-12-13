@@ -1,0 +1,39 @@
+# Плейбук HomeRepo: ЛАБ - Синхронизация /etc/hosts
+# Read-only: сверяет блок monitoring.test в /etc/hosts каждого хоста
+# с эталоном (redos-server). Если маркеров BEGIN/END нет — хеш всего файла.
+---
+- name: ЛАБ - Синхронизация /etc/hosts
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 2
+  vars:
+    ref_host: redos-server
+  tasks:
+    - name: Эталонный хеш блока
+      ansible.builtin.shell: |
+        if grep -q "BEGIN monitoring.test" /etc/hosts; then
+          sed -n '/BEGIN monitoring.test/,/END monitoring.test/p' /etc/hosts | md5sum | cut -d' ' -f1
+        else
+          grep -vE '^\s*(#|$)' /etc/hosts | md5sum | cut -d' ' -f1
+        fi
+      register: hs_ref
+      changed_when: false
+      delegate_to: "{{ ref_host }}"
+      run_once: true
+
+    - name: Хеш блока на хосте
+      ansible.builtin.shell: |
+        if grep -q "BEGIN monitoring.test" /etc/hosts; then
+          sed -n '/BEGIN monitoring.test/,/END monitoring.test/p' /etc/hosts | md5sum | cut -d' ' -f1
+        else
+          grep -vE '^\s*(#|$)' /etc/hosts | md5sum | cut -d' ' -f1
+        fi
+      register: hs_mine
+      changed_when: false
+
+    - name: Вердикт
+      ansible.builtin.debug:
+        msg: >-
+          {% if hs_mine.stdout == hs_ref.stdout %}OK: совпадает с эталоном ({{ ref_host }})
+          {% else %}⚠ РАСХОДИТСЯ с эталоном: {{ hs_mine.stdout[:8] }} против {{ hs_ref.stdout[:8] }}{% endif %}

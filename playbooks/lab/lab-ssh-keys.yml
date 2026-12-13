@@ -1,0 +1,28 @@
+# Плейбук HomeRepo: ЛАБ - Ключи SSH (authorized_keys)
+# Read-only: какие ключи имеют доступ на каждый хост — пользователь,
+# комментарий ключа, число ключей. След к «ЛАБ - Аудит sudo»: sudo даёт права,
+# ключи дают вход.
+---
+- name: ЛАБ - Ключи SSH (authorized_keys)
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 2
+  tasks:
+    - name: Список ключей по пользователям
+      ansible.builtin.shell: |
+        for f in /root/.ssh/authorized_keys /home/*/.ssh/authorized_keys; do
+          [ -f "$f" ] || continue
+          owner=$(echo "$f" | awk -F/ '{print ($2=="home") ? $3 : "root"}')
+          n=$(grep -cvE '^\s*(#|$)' "$f" 2>/dev/null)
+          comments=$(awk '{print $NF}' "$f" 2>/dev/null | grep -vE '^(ssh-|sk-|ecdsa-)' | paste -sd, -)
+          echo "$owner: ${n:-0} ключей [$comments]"
+        done
+      register: sk_list
+      changed_when: false
+
+    - name: Отчёт
+      ansible.builtin.debug:
+        msg: >-
+          {% if sk_list.stdout_lines | length == 0 %}ключей нет (только пароли? проверить!)
+          {% else %}{{ sk_list.stdout_lines | join(" | ") }}{% endif %}

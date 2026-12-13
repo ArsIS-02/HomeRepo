@@ -1,0 +1,43 @@
+# Плейбук HomeRepo: ЛАБ - Бэкапы: свежесть
+# Read-only: возраст свежайшего бэкапа в известных каталогах на хосте.
+# Порог предупреждения — 7 дней. Каталоги, которых нет на хосте, пропускаются.
+---
+- name: "ЛАБ - Бэкапы: свежесть"
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 2
+  vars:
+    backup_dirs:
+      - /home/redos/homewiki/backups          # redos-server: вики
+      - /home/redos/graylog-maintenance-backups # redos-server: конфиги Graylog
+      - /var/lib/homerepo                     # redosrp16: homerepo.db.bak-*
+  tasks:
+    - name: Возраст свежайшего файла в каждом каталоге (дни)
+      ansible.builtin.shell: |
+        for d in {{ backup_dirs | join(' ') }}; do
+          [ -d "$d" ] || continue
+          newest=$(find "$d" -maxdepth 1 -name "*.bak*" -o -maxdepth 1 -type d -name "2*" 2>/dev/null | xargs -r stat -c '%Y %n' 2>/dev/null | sort -n | tail -1)
+          [ -n "$newest" ] || newest=$(find "$d" -maxdepth 1 -type f | xargs -r stat -c '%Y %n' 2>/dev/null | sort -n | tail -1)
+          if [ -n "$newest" ]; then
+            ts=$(echo "$newest" | cut -d' ' -f1)
+            days=$(( ($(date +%s) - ts) / 86400 ))
+            echo "$d: ${days}d"
+          else
+            echo "$d: EMPTY"
+          fi
+        done
+      register: bk_list
+      changed_when: false
+
+    - name: Отчёт
+      ansible.builtin.debug:
+        msg: >-
+          {% if bk_list.stdout_lines | length == 0 -%}
+          нет известных каталогов бэкапов
+          {% else -%}
+          {% set warn = bk_list.stdout_lines | select('search', 'EMPTY') | list -%}
+          {% set old = bk_list.stdout_lines | select('search', ': *(7|[8-9]|[1-9][0-9]+)d$') | list -%}
+          {% if warn or old %}⚠ {{ (warn + old) | join("; ") }}
+          {% else %}OK: {{ bk_list.stdout_lines | join("; ") }}{% endif -%}
+          {% endif %}

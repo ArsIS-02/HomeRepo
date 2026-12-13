@@ -1,0 +1,39 @@
+# Плейбук HomeRepo: ЛАБ - Температура Pi
+# Read-only: температура SoC на хостах aarch64 (Pi). Пороги: 70C — тепло,
+# 80C — горячо (throttling). На x86_64 — пропуск.
+---
+- name: ЛАБ - Температура Pi
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 2
+  tasks:
+    - name: Архитектура
+      ansible.builtin.command: uname -m
+      register: tp_arch
+      changed_when: false
+
+    - name: Температура SoC
+      ansible.builtin.shell: |
+        if [ -f /sys/class/thermal/thermal_zone0/temp ]; then
+          awk '{printf "%.1f", $1/1000}' /sys/class/thermal/thermal_zone0/temp
+        elif command -v vcgencmd >/dev/null; then
+          vcgencmd measure_temp | grep -oE "[0-9.]+"
+        else
+          echo "NA"
+        fi
+      register: tp_temp
+      changed_when: false
+      when: tp_arch.stdout == "aarch64"
+
+    - name: Отчёт
+      ansible.builtin.debug:
+        msg: >-
+          {% if tp_arch.stdout != "aarch64" %}пропуск: не Pi
+          {% elif tp_temp.stdout == "NA" %}датчик недоступен
+          {% else -%}
+          {% set t = tp_temp.stdout | float -%}
+          {% if t >= 80 %}⚠ ГОРЯЧО: {{ t }}C (throttling!)
+          {% elif t >= 70 %}тепло: {{ t }}C — проверить вентиляцию
+          {% else %}OK: {{ t }}C{% endif -%}
+          {% endif %}

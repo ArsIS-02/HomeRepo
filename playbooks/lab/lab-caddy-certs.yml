@@ -1,0 +1,49 @@
+# Плейбук HomeRepo: ЛАБ - Сертификаты сервисов за Caddy
+# Read-only: срок действия TLS-сертификатов *.apps.monitoring.test.
+# Смысл есть только на redos-server (там Caddy), на остальных хостах — пропуск.
+# Предупреждение: меньше 14 дней до истечения.
+---
+- name: ЛАБ - Сертификаты сервисов за Caddy
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 2
+  vars:
+    caddy_host: redos-server
+    services:
+      - graylog.apps.monitoring.test
+      - grafana.apps.monitoring.test
+      - iris.apps.monitoring.test
+      - homerepo.apps.monitoring.test
+      - homewiki.apps.monitoring.test
+      - opencti.apps.monitoring.test
+      - trafficlens.apps.monitoring.test
+      - blockboard.apps.monitoring.test
+  tasks:
+    - name: Сроки сертификатов сервисов
+      ansible.builtin.shell: |
+        for s in {{ services | join(' ') }}; do
+          end=$(echo | timeout 8 openssl s_client -connect "$s:443" -servername "$s" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
+          if [ -n "$end" ]; then
+            days=$(( ($(date -d "$end" +%s) - $(date +%s)) / 86400 ))
+            echo "$s: ${days}d"
+          else
+            echo "$s: UNREACHABLE"
+          fi
+        done
+      register: cc_list
+      changed_when: false
+      when: inventory_hostname == caddy_host
+
+    - name: Отчёт
+      ansible.builtin.debug:
+        msg: >-
+          {% set bad = cc_list.stdout_lines | default([]) | select('search', 'UNREACHABLE|:(-?[0-9]|1[0-3])d$') | list -%}
+          {% if bad %}⚠ {{ bad | join("; ") }}
+          {% else %}OK: все сертификаты живут 14+ дней ({{ cc_list.stdout_lines | default([]) | length }} сервисов){% endif %}
+      when: inventory_hostname == caddy_host
+
+    - name: Пропуск
+      ansible.builtin.debug:
+        msg: "пропуск: сертификаты проверяются на {{ caddy_host }}"
+      when: inventory_hostname != caddy_host
