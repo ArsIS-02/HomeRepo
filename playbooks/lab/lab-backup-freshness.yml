@@ -9,8 +9,8 @@
   serial: 2
   vars:
     backup_dirs:
-      - /home/redos/homewiki/backups          # redos-server: вики
-      - /home/redos/graylog-maintenance-backups # redos-server: конфиги Graylog
+      - /home/redos/homewiki/data/backups/daily   # redos-server: вики (ежедневно, cron)
+      - /home/redos/graylog-maintenance-backups/daily # redos-server: Graylog MongoDB + /etc/graylog (ежедневно, cron)
       - /var/lib/homerepo                     # redosrp16: homerepo.db.bak-*
   tasks:
     - name: Возраст свежайшего файла в каждом каталоге (дни)
