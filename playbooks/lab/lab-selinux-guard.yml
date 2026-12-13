@@ -1,0 +1,55 @@
+# Плейбук HomeRepo: ЛАБ - Гвард SELinux
+# Read-only: проверяет, что SELinux на Pi-хостах (aarch64) в Enforcing
+# и что режим переживёт перезагрузку (config + cmdline.txt).
+# Для x86_64-хостов выводит состояние информационно.
+---
+- name: ЛАБ - Гвард SELinux
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 2
+  tasks:
+    - name: Архитектура
+      ansible.builtin.command: uname -m
+      register: sg_arch
+      changed_when: false
+
+    - name: Режим в рантайме
+      ansible.builtin.command: getenforce
+      register: sg_runtime
+      changed_when: false
+      failed_when: false
+
+    - name: Режим в конфиге
+      ansible.builtin.shell: awk -F= '/^SELINUX=/{print $2}' /etc/selinux/config
+      register: sg_config
+      changed_when: false
+      failed_when: false
+
+    - name: Отключение в загрузочной строке (Pi)
+      ansible.builtin.shell: grep -c "selinux=0" /boot/cmdline.txt 2>/dev/null || true
+      register: sg_cmdline
+      changed_when: false
+      when: sg_arch.stdout == "aarch64"
+
+    - name: Отказы AVC за сегодня (audit + messages)
+      ansible.builtin.shell: (ausearch -m avc -ts today 2>/dev/null | grep -c denied; grep -c "avc:.*denied" /var/log/messages 2>/dev/null) | paste -sd+ | bc
+      register: sg_avc
+      changed_when: false
+      failed_when: false
+
+    - name: Вердикт
+      ansible.builtin.debug:
+        msg: >-
+          {% set pi = sg_arch.stdout == "aarch64" -%}
+          {% set rt = sg_runtime.stdout | trim -%}
+          {% set cf = sg_config.stdout | trim -%}
+          {% set boot_off = (sg_cmdline.stdout | default("0") | int) > 0 -%}
+          {% set problems = [] -%}
+          {% if pi and rt != "Enforcing" %}{{ problems.append("runtime=" + rt + " (ожидается Enforcing)") }}{% endif -%}
+          {% if pi and cf != "enforcing" %}{{ problems.append("config=" + cf + " — слетит после ребута") }}{% endif -%}
+          {% if pi and boot_off %}{{ problems.append("selinux=0 в cmdline.txt — выключен при загрузке") }}{% endif -%}
+          {% if pi -%}
+            {% if problems %}НАРУШЕНИЕ: {{ problems | join("; ") }} (AVC сегодня: {{ sg_avc.stdout | trim }})
+          {% else %}OK: Enforcing, закреплён (AVC сегодня: {{ sg_avc.stdout | trim }}){% endif -%}
+          {% else %}инфо (x86_64): runtime={{ rt }}, config={{ cf }}{% endif %}

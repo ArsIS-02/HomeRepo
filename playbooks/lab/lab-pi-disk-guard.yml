@@ -1,0 +1,57 @@
+# Плейбук HomeRepo: ЛАБ - Место на SD-картах Pi
+# Read-only: заполнение корня, inodes и journald на хостах с SD/eMMC.
+# Порог для Pi ниже обычного (60%): заполненная SD быстрее изнашивается
+# (меньше блоков для wear-leveling), а журналы растут быстро.
+---
+- name: ЛАБ - Место на SD-картах Pi
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 2
+  tasks:
+    - name: Архитектура
+      ansible.builtin.command: uname -m
+      register: pd_arch
+      changed_when: false
+
+    - name: Наличие SD/eMMC
+      ansible.builtin.shell: ls /dev/mmcblk* 2>/dev/null | head -1 || true
+      register: pd_mmc
+      changed_when: false
+      when: pd_arch.stdout == "aarch64"
+
+    - name: Заполнение корня (%)
+      ansible.builtin.shell: df --output=pcent / | tail -1 | tr -d ' %'
+      register: pd_root
+      changed_when: false
+      when: pd_arch.stdout == "aarch64" and pd_mmc.stdout | length > 0
+
+    - name: Свободные inodes на корне (% использованных)
+      ansible.builtin.shell: df --output=ipcent / | tail -1 | tr -d ' %'
+      register: pd_inodes
+      changed_when: false
+      when: pd_arch.stdout == "aarch64" and pd_mmc.stdout | length > 0
+
+    - name: Размер journald
+      ansible.builtin.shell: journalctl --disk-usage 2>/dev/null | grep -oE "[0-9.]+[MG]" | tail -1 || echo "0M"
+      register: pd_journal
+      changed_when: false
+      when: pd_arch.stdout == "aarch64" and pd_mmc.stdout | length > 0
+
+    - name: Отчёт
+      ansible.builtin.debug:
+        msg: >-
+          {% if pd_arch.stdout != "aarch64" -%}
+          пропуск: не Pi (x86_64 — покрывает плейбук «ЛАБ - Контроль дисков»)
+          {% elif pd_mmc.stdout | length == 0 -%}
+          пропуск: SD/eMMC не найден
+          {% else -%}
+          {% set root = pd_root.stdout | int -%}
+          {% set ino = pd_inodes.stdout | int -%}
+          {% set warn = [] -%}
+          {% if root >= 60 %}{{ warn.append("корень " + (root | string) + "% >= 60%") }}{% endif -%}
+          {% if ino >= 60 %}{{ warn.append("inodes " + (ino | string) + "% >= 60%") }}{% endif -%}
+          {% if warn %}⚠ {{ warn | join("; ") }}; journald: {{ pd_journal.stdout | trim }}
+          {% else %}OK: корень {{ root }}%, inodes {{ ino }}%, journald {{ pd_journal.stdout | trim }}{% endif -%}
+          {% endif %}
+      when: pd_arch.stdout == "aarch64" or true
