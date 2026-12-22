@@ -23,16 +23,21 @@ _KEY = "watchdog.alerted"  # settings: {"<id хоста>": время после
 
 
 def check(con, now=None):
-    """Один проход по хостам. Возвращает (тревог отправлено, возвращений замечено)."""
+    """Один проход по хостам. Возвращает (тревог отправлено, возвращений замечено).
+    Хосты с флагом expected_offline («может быть выключен») сторож пропускает:
+    их молчание ожидаемо и тревог не создаёт."""
     now = time.time() if now is None else now
     alerted = db.get_setting(con, _KEY, {}) or {}
-    hosts = db.rows(con.execute("SELECT id, name, ip, enrolled, last_poll FROM hosts"))
+    hosts = db.rows(con.execute("SELECT id, name, ip, enrolled, last_poll, expected_offline FROM hosts"))
     ids = {str(h["id"]) for h in hosts}
     sent, back = 0, 0
     for h in hosts:
+        k = str(h["id"])
+        if h["expected_offline"]:
+            alerted.pop(k, None)   # снятые с наблюдения забываем без события возвращения
+            continue
         seen = h["last_poll"] or h["enrolled"] or now
         age = now - seen
-        k = str(h["id"])
         if age > SILENT_AFTER:
             if now - alerted.get(k, 0) >= REMIND_EVERY:
                 gelf.agent_silent(h["name"], h["ip"] or "", age, seen)
@@ -47,7 +52,7 @@ def check(con, now=None):
             del alerted[k]
     db.set_setting(con, _KEY, alerted)
     silent = sum(1 for h in hosts
-                 if now - (h["last_poll"] or h["enrolled"] or now) > SILENT_AFTER)
+                 if not h["expected_offline"] and now - (h["last_poll"] or h["enrolled"] or now) > SILENT_AFTER)
     gelf.heartbeat(len(hosts), silent)   # пульс панели: по его пропаже Graylog видит молчание панели
     return sent, back
 

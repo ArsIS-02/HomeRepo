@@ -231,6 +231,10 @@ SCHEMA = [
     ALTER TABLE hosts ADD COLUMN ansible TEXT;
     ALTER TABLE hosts ADD COLUMN os_updates TEXT;
     """,
+    # v6: хост «может быть выключен» — watchdog его не тревожит, статус в панели нейтральный
+    """
+    ALTER TABLE hosts ADD COLUMN expected_offline INTEGER NOT NULL DEFAULT 0;
+    """,
 ]
 
 _local = threading.local()

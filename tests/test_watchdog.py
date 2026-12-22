@@ -121,6 +121,37 @@ class Watchdog(unittest.TestCase):
         beats = [m for m in recv_all(self.sock) if m.get("_hr_event") == "heartbeat"]
         self.assertEqual(len(beats), 1)
 
+    def test_expected_offline_not_alerted(self):
+        self.add_host("ws-off", "192.0.2.60", 90000)         # молчит 25 часов, но «может быть выключен»
+        self.con.execute("UPDATE hosts SET expected_offline=1 WHERE name='ws-off'")
+        sent, back = watchdog.check(self.con)
+        self.assertEqual((sent, back), (0, 0))
+        gelf.sender().flush()
+        msgs = recv_all(self.sock)
+        self.assertEqual([m for m in msgs if m.get("_hr_event") in ("agent_silent", "agent_recovered")], [])
+        beats = [m for m in msgs if m.get("_hr_event") == "heartbeat"]
+        self.assertEqual(len(beats), 1)
+        self.assertEqual(beats[0]["_hr_hosts_silent"], 0)    # и в пульсе тишины нет
+
+    def test_expected_offline_clears_pending_alert(self):
+        self.add_host("ws-off", "192.0.2.60", 90000)
+        self.assertEqual(watchdog.check(self.con)[0], 1)     # тревога по молчащему есть
+        self.events()
+        self.con.execute("UPDATE hosts SET expected_offline=1")
+        self.assertEqual(watchdog.check(self.con), (0, 0))   # флаг снимает ожидание напоминания
+        self.con.execute("UPDATE hosts SET expected_offline=0, last_poll=?", (time.time(),))
+        sent, back = watchdog.check(self.con)
+        self.assertEqual((sent, back), (0, 0))               # возвращение без лишнего agent_recovered
+        self.assertEqual(self.events(), [])
+
+    def test_expected_offline_removed_alert_fires_again(self):
+        self.add_host("ws-off", "192.0.2.60", 90000)
+        self.con.execute("UPDATE hosts SET expected_offline=1")
+        watchdog.check(self.con)
+        self.con.execute("UPDATE hosts SET expected_offline=0")
+        self.assertEqual(watchdog.check(self.con)[0], 1)     # сняли флаг — тишина снова тревожит
+        self.assertEqual(self.events()[0]["_hr_event"], "agent_silent")
+
 
 if __name__ == "__main__":
     unittest.main()

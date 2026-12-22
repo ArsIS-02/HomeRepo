@@ -697,7 +697,7 @@ function osUpCell(h) {
   if (!h.n_os_updates) return '<span class="c-ok">ОС: актуальна</span>' + r;
   return `<span class="${h.n_security ? 'c-ex' : 'c-up'}">ОС: ${h.n_os_updates}${h.n_security ? ` · ${h.n_security} безоп.` : ''}</span>${r}`;
 }
-const STATUS_RU = { online: 'на связи', late: 'давно не было', offline: 'нет связи' };
+const STATUS_RU = { online: 'на связи', late: 'давно не было', offline: 'нет связи', expected_offline: 'выключен (ожидаемо)' };
 async function vDevices(main) {
   async function draw() {
     const r = await GET('/api/hosts');
@@ -789,7 +789,7 @@ async function vDevice(main, id) {
             <span>IP <b style="color:var(--text)">${esc(h.ip || '?')}</b></span><span>Ядро <b style="color:var(--text)">${esc(h.kernel || '?')}</b></span>
             <span>Пакетов <b style="color:var(--text)">${h.pkg_total || 0}</b></span><span>Отчёт <b style="color:${h.status === 'online' ? 'var(--online)' : 'var(--warn)'}">${h.last_report ? ago(h.last_report) : 'нет'}</b></span>
             <span>Агент <b style="color:var(--text)">${esc(h.agent_version || '?')}</b></span></div></div>
-        <div class="row"><a class="btn" href="/api/report/host/${h.id}.html" target="_blank" rel="noopener">Отчёт HTML / PDF</a>${canOp() ? `<button class="btn" data-act="rep">Запросить отчёт</button>${h.updates.length ? `<button class="btn p" data-act="updall">Обновить из HomeRepo (${h.updates.length})</button>` : ''}` : ''}
+        <div class="row"><a class="btn" href="/api/report/host/${h.id}.html" target="_blank" rel="noopener">Отчёт HTML / PDF</a>${canOp() ? `<button class="btn" data-act="rep">Запросить отчёт</button>${h.updates.length ? `<button class="btn p" data-act="updall">Обновить из HomeRepo (${h.updates.length})</button>` : ''}<button class="btn${h.expected_offline ? ' w' : ''}" data-act="expoff">${h.expected_offline ? 'Выключен (ожидаемо) — снять отметку' : 'Может быть выключен'}</button>` : ''}
           ${isAdmin() ? '<button class="btn d" data-act="hdel">Удалить</button>' : ''}</div>
       </div>
       ${sysBox(h)}
@@ -919,6 +919,11 @@ async function vDevice(main, id) {
   S.acts.upd1 = (el) => mk('install', [el.dataset.n]);
   S.acts.updall = () => mk('install', st.h.updates.map((u) => u.name));
   S.acts.rep = async () => { try { await POST(`/api/hosts/${id}/report`); await load(); draw(); toast('отчёт запрошен'); } catch (e) { fail(e); } };
+  S.acts.expoff = async () => {
+    const turnOn = !st.h.expected_offline;
+    if (turnOn && !await confirmDlg('Может быть выключен', `Хост <b>${esc(st.h.name)}</b> перестанет тревожить сторож связи (агент молчит): статус станет нейтральным «выключен (ожидаемо)». Снять отметку можно здесь же.`, 'Отметить')) return;
+    try { await POST(`/api/hosts/${id}/expected-offline`, { expected_offline: turnOn }); await load(); draw(); toast(turnOn ? 'отмечен: может быть выключен' : 'отметка снята'); } catch (e) { fail(e); }
+  };
   S.acts.hdel = async () => {
     if (!await confirmDlg('Удалить устройство', `Устройство <b>${esc(st.h.name)}</b> и его отчёты будут удалены из панели. Агент на хосте перестанет авторизоваться (удалите его: <code>setup.sh --uninstall</code>).`, 'Удалить', true)) return;
     try { await api('DELETE', '/api/hosts/' + id); location.hash = '#/devices'; } catch (e) { fail(e); }

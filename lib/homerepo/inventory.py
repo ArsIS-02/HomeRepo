@@ -82,6 +82,9 @@ def host_status(h, interval):
         return "online"
     if age < 86400:
         return "late"
+    # «может быть выключен»: молчание ожидаемо — нейтральный статус вместо аварийного «нет связи»
+    if h.get("expected_offline"):
+        return "expected_offline"
     return "offline"
 
 

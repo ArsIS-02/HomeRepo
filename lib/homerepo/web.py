@@ -811,6 +811,20 @@ def api_host_report(req, hid):
     return jresp({"ok": True, "interval": APP.cfg.agent_interval})
 
 
+@route("POST", r"/api/hosts/(\d+)/expected-offline", perm="operator")
+def api_host_expected_offline(req, hid):
+    """Флаг «может быть выключен»: watchdog такой хост не тревожит, статус в панели нейтральный."""
+    con = C()
+    h = con.execute("SELECT name, expected_offline FROM hosts WHERE id=?", (int(hid),)).fetchone()
+    if not h:
+        raise HTTPError(404, "устройство не найдено")
+    d = req.json()
+    val = 1 if d.get("expected_offline") else 0
+    con.execute("UPDATE hosts SET expected_offline=? WHERE id=?", (val, int(hid)))
+    audit(req, "host_expected_offline" if val else "host_expected_online", h["name"])
+    return jresp({"ok": True, "expected_offline": bool(val)})
+
+
 @route("DELETE", r"/api/hosts/(\d+)", perm="admin")
 def api_host_delete(req, hid):
     con = C()

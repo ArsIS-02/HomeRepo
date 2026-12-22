@@ -103,7 +103,7 @@ table.t td.fn{max-width:260px;overflow:hidden;text-overflow:ellipsis}
 .tag.run{color:var(--cyan);border-color:var(--cyan2);background:var(--runbg)}
 .tag.dim{color:var(--dim);border-color:var(--line);background:var(--panel2)}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;vertical-align:middle;background:var(--dotoff)}
-.dot.online{background:var(--online)}.dot.late{background:var(--warn)}.dot.offline{background:var(--dotoff)}
+.dot.online{background:var(--online)}.dot.late{background:var(--warn)}.dot.offline{background:var(--dotoff)}.dot.expected_offline{background:var(--muted)}
 
 /* загрузка */
 .drop{border:2px dashed var(--cyan2);background:var(--drop);padding:26px;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center;cursor:pointer}
