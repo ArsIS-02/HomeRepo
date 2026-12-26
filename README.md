@@ -61,16 +61,7 @@
 
 ## Как устроено
 
-```
- браузер ──HTTPS──► nginx ──► homerepo-web    (панель; без root, без sudo, без доступа к ключу)
-                      │            │  задания через общую БД SQLite
- dnf на хостах ─HTTP──┤            ▼
-   /homerepo/…        │      homerepo-signer   (единственный владелец ключа и каталога репозитория)
- агент ──────HTTPS────┘   /api/agent/…   (свой секрет у каждого хоста, входящих подключений к хосту нет)
-
-                           homerepo-runner   (плейбуки Ansible; единственный владелец SSH-ключа)
-                                  └──SSH──► хосты, где агент выдал доступ Ansible
-```
+![Архитектура HomeRepo](docs/img/architecture.png)
 
 Структура репозитория: `/homerepo/<arch>/{os,updates,extras}`, открытый ключ — `/homerepo/RPM-GPG-KEY-HOMEREPO`.
 
